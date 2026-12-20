@@ -1,12 +1,11 @@
-﻿import { parse } from 'himalaya/src/index.js';
-
-const lyricContainerElements = [];
+﻿const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'AZLyrics (Unsynced)';
-	cfg.version = '0.2';
+	cfg.name = 'AZLyrics';
+	cfg.version = '0.3';
 	cfg.author = 'ohyeah & TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -20,15 +19,19 @@ export function getLyrics(meta, man) {
 		.replace(/the_/g, '') // AZLyrics formatting - capture
 		.replace(/_/g, ''); // AZLyrics formatting - clean up
 
-	const artist = Clean(meta.artist);
-	const title = Clean(meta.title);
+	const artist = Clean(meta.artist || '');
+	const title = Clean(meta.title || '');
 	const url = `https://azlyrics.com/lyrics/${artist}/${title}.html`;
 
 	if (artist === '' || title === '') return;
 
 	request(url, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`azlyrics request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
+		const { parse } = importSync('himalaya/src/index.js');
 		const jsonElement = parse(body);
 		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
 		if (!htmlElement) return;
@@ -36,8 +39,14 @@ export function getLyrics(meta, man) {
 		const bodyElement = htmlElement.children.find(element => element.type === 'element' && element.tagName === 'body');
 		if (!bodyElement) return;
 
+		if (body.includes('AZLyrics - request for access') || body.includes('az_unblock')) {
+			console.log('azlyrics blocked by request-for-access page');
+			return;
+		}
+
 		let lyricText = '';
 
+		lyricContainerElements.length = 0;
 		if (findLyrics(htmlElement, bodyElement)) {
 			let findTarget = false;
 			const children = lyricContainerElements[0].children || [];

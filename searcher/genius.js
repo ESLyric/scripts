@@ -4,66 +4,95 @@
  * 2026-08-13 zeremy
  */
 
-import { parse } from 'himalaya/src/index.js';
-
 export function getConfig(cfg) {
-	cfg.name = 'Genius (Unsynced)';
-	cfg.version = '0.4';
+	cfg.name = 'Genius';
+	cfg.version = '0.5';
 	cfg.author = 'Community';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
-	const Clean = (text) => text
-		.replace(/\(.*\)|{.*}|\[.*\]|【.*】/g, '').normalize().trim().toLowerCase()
-		.replace(/[^a-z0-9\- ]/g, '')
-		.replace(/@/g, 'at')
-		.replace(/&/g, 'and')
-		.replace(/ /g, '-'); // Genius formatting
+	const title = (meta.title || '').trim();
+	const artist = (meta.artist || '').trim();
+	if (!title) return;
 
-	const artist = Clean(meta.artist);
-	const title = Clean(meta.title);
-	const url = `https://genius.com/${artist}-${title}-lyrics`;
-	const settings = { url, timeout: 5000 };
-
-	if (artist === '' || title === '') return;
-
-	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
-
-		const jsonElement = parse(body);
-		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
-		if (!htmlElement) return;
-
-		const bodyElement = htmlElement.children.find(element => element.type === 'element' && element.tagName === 'body');
-		if (!bodyElement) return;
-
-		// Keep this local so containers from previous songs
-		// aren't retained.
-		const lyricContainerElements = [];
-
-		// Find ALL lyric containers.
-		findLyrics(bodyElement, lyricContainerElements);
-
-		if (lyricContainerElements.length === 0)
+	const query = artist ? `${title} ${artist}` : title;
+	const url = `https://genius.com/api/search/multi?per_page=5&q=${encodeURIComponent(query)}`;
+	request({ url, timeout: 8000, headers: geniusHeaders }, (err, res, body) => {
+		if (err || res.statusCode !== 200) {
+			console.log(`genius search failed: ${err ? err.message : res.statusCode}`);
 			return;
-
-		let lyricText = '';
-
-		// Parse every lyric container found.
-		for (const element of lyricContainerElements) {
-			lyricText = parseLyrics(element, lyricText);
 		}
 
-		if (lyricText === '') return;
+		let data;
+		try {
+			data = JSON.parse(body);
+		} catch (e) {
+			return;
+		}
 
-		const lyricMeta = man.createLyric();
-		lyricMeta.title = meta.title;
-		lyricMeta.artist = meta.artist;
-		lyricMeta.lyricText = lyricText;
-		lyricMeta.location = url;
-		man.addLyric(lyricMeta);
+		const songs = collectSongs(data);
+		fetchSongs(songs, 0, meta, man);
 	});
+}
+
+const geniusHeaders = {
+	application: 'LyricsGenius',
+	'User-Agent': 'Windows 10; Python 3.12.0'
+};
+
+function collectSongs(data) {
+	const hits = [];
+	const seen = new Set();
+	for (const section of (data.response && data.response.sections) || []) {
+		for (const hit of section.hits || []) {
+			const result = hit.result || hit;
+			if (!result || !result.url || seen.has(result.url)) continue;
+			if (hit.type !== 'song' && hit.index !== 'song') continue;
+			seen.add(result.url);
+			hits.push(result);
+		}
+	}
+	return hits;
+}
+
+function fetchSongs(songs, index, meta, man) {
+	if (index >= songs.length) return;
+	const song = songs[index];
+	request({ url: song.url, timeout: 8000, headers: geniusHeaders }, (err, res, body) => {
+		if (!err && res.statusCode === 200) {
+			const lyrics = parsePage(body);
+			if (lyrics) {
+				const lyricMeta = man.createLyric();
+				lyricMeta.title = meta.title;
+				lyricMeta.artist = meta.artist;
+				lyricMeta.lyricText = lyrics;
+				lyricMeta.location = song.url;
+				man.addLyric(lyricMeta);
+			}
+		}
+		fetchSongs(songs, index + 1, meta, man);
+	});
+}
+
+function parsePage(body) {
+	const { parse } = importSync('himalaya/src/index.js');
+	const jsonElement = parse(body);
+	const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
+	if (!htmlElement) return '';
+
+	const bodyElement = htmlElement.children.find(element => element.type === 'element' && element.tagName === 'body');
+	if (!bodyElement) return '';
+
+	const lyricContainerElements = [];
+	findLyrics(bodyElement, lyricContainerElements);
+
+	let lyricText = '';
+	for (const element of lyricContainerElements) {
+		lyricText = parseLyrics(element, lyricText);
+	}
+	return lyricText;
 }
 
 function findLyrics(rootElement, lyricContainerElements) {

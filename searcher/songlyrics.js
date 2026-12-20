@@ -1,15 +1,16 @@
-import { parse } from 'himalaya/src/index.js';
-
 const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'SongLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'SongLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
+	if (!meta.artist || !meta.title) return;
+	lyricContainerElements.length = 0;
 	const Clean = (text) => text
 		.replace(/\(.*\)|{.*}|\[.*\]|【.*】/g, '').normalize().trim().toLowerCase()
 		.replace(/[^a-z0-9\- ]/g, '')
@@ -22,11 +23,17 @@ export function getLyrics(meta, man) {
 	const url = `https://www.songlyrics.com/${artist}/${title}-lyrics/`;
 	const settings = { url, timeout: 5000 };
 
-	if (artist === '' || title === '') return;
-
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err) {
+			console.log('songlyrics request failed: ' + err.message);
+			return;
+		}
+		if (res.statusCode !== 200) {
+			console.log('songlyrics request failed: ' + res.statusCode);
+			return;
+		}
 
+		const { parse } = importSync('himalaya/src/index.js');
 		const jsonElement = parse(body);
 		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
 		if (!htmlElement) return;
@@ -39,6 +46,7 @@ export function getLyrics(meta, man) {
 			for (const element of lyricContainerElements) {
 				lyricText = parseLyrics(element, lyricText);
 			}
+			lyricText = lyricText.trim();
 			if (lyricText === '') return;
 			const lyricMeta = man.createLyric();
 			lyricMeta.title = meta.title;
@@ -76,7 +84,7 @@ function findLyrics(rootElement) {
 }
 
 function parseLyrics(element, lyricText) {
-	const Clean = (rawString) => rawString.trim()
+	const Clean = (rawString) => rawString
 		.replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16))) // HTML characters decode
 		.replace(/&amp(;|)/gi, '&')
 		.replace(/&gt(;|)/gi, '>')
@@ -96,15 +104,19 @@ function parseLyrics(element, lyricText) {
 	const content = element.content || '';
 
 	if (type === 'text') {
-		return lyricText + content;
+		return lyricText + content.replace(/\r?\n[ \t]*/g, '');
 	}
 
 	if (tag === 'br') { // SongLyrics formatting
-		return lyricText.replace(/<br>/gi, '');
+		return lyricText + '\n';
 	}
 
 	for (const child of children) {
 		lyricText = parseLyrics(child, lyricText);
+	}
+
+	if (tag === 'p') {
+		return Clean(lyricText) + '\n';
 	}
 
 	return Clean(lyricText);

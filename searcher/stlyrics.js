@@ -1,18 +1,19 @@
-import { parse } from 'himalaya/src/index.js';
-
 const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'STLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'STLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
+	if (!meta.album || !meta.title) return;
+	lyricContainerElements.length = 0;
 	const Clean = (text) => text
 		.replace(/\(.*\)|{.*}|\[.*\]|【.*】/g, '').normalize().trim().toLowerCase()
-		.replace(/[^a-z0-9\- ]/g, '')
+		.replace(/[^a-z0-9 ]/g, '')
 		.replace(/@/g, 'at')
 		.replace(/&/g, 'and')
 		.replace(/ /g, ''); // STLyrics formatting
@@ -20,14 +21,20 @@ export function getLyrics(meta, man) {
 	// const artist = Clean(meta.artist); // Soundtracks are only search by album name and track name
 	const album = Clean(meta.album);
 	const title = Clean(meta.title);
-	const url = `https://www.stlyrics.com/lyrics/${album}/${title}.htm`;
+	const url = `https://stlyrics.org/lyrics/${album}/${title}.htm`;
 	const settings = { url, timeout: 5000 };
 
-	if (album === '' || title === '') return;
-
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err) {
+			console.log('stlyrics request failed: ' + err.message);
+			return;
+		}
+		if (res.statusCode !== 200) {
+			console.log('stlyrics request failed: ' + res.statusCode);
+			return;
+		}
 
+		const { parse } = importSync('himalaya/src/index.js');
 		const jsonElement = parse(body);
 		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
 		if (!htmlElement) return;
@@ -40,6 +47,7 @@ export function getLyrics(meta, man) {
 			for (const element of lyricContainerElements) {
 				lyricText = parseLyrics(element, lyricText);
 			}
+			lyricText = lyricText.trim();
 			if (lyricText === '') return;
 			const lyricMeta = man.createLyric();
 			lyricMeta.title = meta.title;
@@ -77,7 +85,7 @@ function findLyrics(rootElement) {
 }
 
 function parseLyrics(element, lyricText) {
-	const Clean = (rawString) => rawString.trim()
+	const Clean = (rawString) => rawString
 		.replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16))) // HTML characters decode
 		.replace(/&amp(;|)/gi, '&')
 		.replace(/&gt(;|)/gi, '>')
@@ -97,15 +105,19 @@ function parseLyrics(element, lyricText) {
 	const content = element.content || '';
 
 	if (type === 'text') {
-		return lyricText + content;
+		return lyricText + content.replace(/\r?\n[ \t]*/g, '');
 	}
 
 	if (tag === 'div' && children.length === 0) { // STLyrics formatting
 		return lyricText;
 	}
 
-	if (tag === 'br' || tag === 'span') { // STLyrics formatting
-		return lyricText.replace(/<br>/gi, '');
+	if (tag === 'br') { // STLyrics formatting
+		return lyricText + '\n';
+	}
+
+	if (tag === 'span') {
+		return lyricText;
 	}
 
 	for (const child of children) {

@@ -1,67 +1,80 @@
-import { parse } from 'himalaya/src/index.js';
-
 const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'Lololyrics (Unsynced)';
-	cfg.version = '0.2';
+	cfg.name = 'Lololyrics';
+	cfg.version = '0.3';
 	cfg.author = 'TT';
 	cfg.useRawMeta = true;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
+	if (!meta.rawArtist || !meta.rawTitle) return;
+	lyricContainerElements.length = 0;
 	const Clean = (text) => text
 		.replace(/\(.*\)|{.*}|\[.*\]|【.*】/g, '').normalize().trim().toLowerCase()
 		.replace(/[^a-z0-9\- !#$%'()*+,./:-?@\\[\]^_|~.]/g, '')
 		.replace(/@/g, 'at');
 
-	let lyricsId;
 	const artist = Clean(meta.rawArtist);
 	const title = Clean(meta.rawTitle);
 	const url = `https://www.lololyrics.com/artist/${artist}`;
 	const settings = { url, timeout: 5000 };
 
-	if (artist === '' || title === '') return;
-
 	// Get the lyrics id from the search results
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err) {
+			console.log('lololyrics request failed: ' + err.message);
+			return;
+		}
+		if (res.statusCode !== 200) {
+			console.log('lololyrics request failed: ' + res.statusCode);
+			return;
+		}
 
 		const cleanBodyLink = body.replace(/&amp;/g, '&').replace(/(<a[^>]*>.*?)[!#$%'()*+,./:-?@\\[\]^_|~.]*(.*?<\/a>)/gi, '$1$2');
 		const titleRegex = new RegExp(`<a[^>]*>${title}.*</a>`, 'i');
 		const match = cleanBodyLink.match(titleRegex);
-		lyricsId = match ? match[0].match(/\/lyrics\/(\d+)\.html/)[1] : null;
-	});
-
-	// Construct the new url with the lyrics id
-	const lyricsUrl = `https://www.lololyrics.com/lyrics/${lyricsId}.html`;
-	const newSettings = { url: lyricsUrl, timeout: 5000 };
-
-	// Get the lyrics
-	request(newSettings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
-
-		const jsonElement = parse(body);
-		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
-		if (!htmlElement) return;
-
-		const bodyElement = htmlElement.children.find(element => element.type === 'element' && element.tagName === 'body');
-		if (!bodyElement) return;
-
-		let lyricText = '';
-		if (findLyrics(bodyElement)) {
-			for (const element of lyricContainerElements) {
-				lyricText = parseLyrics(element, lyricText);
-			}
-			if (lyricText === '') return;
+		const lyricsMatch = match ? match[0].match(/\/lyrics\/(\d+)\.html/) : null;
+		if (!lyricsMatch) {
+			console.log('lololyrics search failed: no result');
+			return;
 		}
+		const lyricsUrl = `https://www.lololyrics.com/lyrics/${lyricsMatch[1]}.html`;
+		request({ url: lyricsUrl, timeout: 5000 }, (err, res, body) => {
+			if (err) {
+				console.log('lololyrics request failed: ' + err.message);
+				return;
+			}
+			if (res.statusCode !== 200) {
+				console.log('lololyrics request failed: ' + res.statusCode);
+				return;
+			}
 
-		const lyricMeta = man.createLyric();
-		lyricMeta.title = meta.rawTitle;
-		lyricMeta.artist = meta.rawArtist;
-		lyricMeta.lyricText = lyricText;
-		lyricMeta.location = lyricsUrl;
-		man.addLyric(lyricMeta);
+			const { parse } = importSync('himalaya/src/index.js');
+			const jsonElement = parse(body);
+			const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
+			if (!htmlElement) return;
+
+			const bodyElement = htmlElement.children.find(element => element.type === 'element' && element.tagName === 'body');
+			if (!bodyElement) return;
+
+			let lyricText = '';
+			if (findLyrics(bodyElement)) {
+				for (const element of lyricContainerElements) {
+					lyricText = parseLyrics(element, lyricText);
+				}
+				lyricText = lyricText.trim();
+				if (lyricText === '') return;
+			}
+
+			const lyricMeta = man.createLyric();
+			lyricMeta.title = meta.rawTitle;
+			lyricMeta.artist = meta.rawArtist;
+			lyricMeta.lyricText = lyricText;
+			lyricMeta.location = lyricsUrl;
+			man.addLyric(lyricMeta);
+		});
 	});
 }
 
@@ -87,7 +100,7 @@ function findLyrics(rootElement) {
 }
 
 function parseLyrics(element, lyricText) {
-	const Clean = (rawString) => rawString.trim()
+	const Clean = (rawString) => rawString
 		.replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16))) // HTML characters decode
 		.replace(/&amp(;|)/gi, '&')
 		.replace(/&gt(;|)/gi, '>')
@@ -107,16 +120,17 @@ function parseLyrics(element, lyricText) {
 	const type = element.type || '';
 
 	if (type === 'text') {
-		return lyricText + content;
+		return lyricText + content.replace(/\r?\n[ \t]*/g, '');
 	}
 
 	if (['br', 'script', 'comment'].includes(tagName)) { // Lololyrics formatting and remove unwanted stuff
-		return lyricText.replace(/<br>/gi, '');
+		if (tagName === 'br') return lyricText + '\n';
+		return lyricText;
 	}
 
 	for (const child of children) {
 		lyricText = parseLyrics(child, lyricText);
 	}
 
-	return Clean(lyricText);
+	return Clean(lyricText.replace(/\(\?X\)\s*/g, ''));
 }

@@ -1,7 +1,7 @@
 
 export function getConfig(cfg) {
     cfg.name = "KRC Parser";
-    cfg.version = "0.2";
+    cfg.version = "0.3";
     cfg.author = "ohyeah";
     cfg.parsePlainText = false;
     cfg.fileType = "krc";
@@ -99,13 +99,13 @@ function zpad(n) {
 }
 
 function formatTime(time) {
-    var t = Math.abs(time / 1000);
-    var h = Math.floor(t / 3600);
-    t -= h * 3600;
-    var m = Math.floor(t / 60);
-    t -= m * 60;
-    var s = Math.floor(t);
-    var ms = t - s;
-    var str = (h ? zpad(h) + ":" : "") + zpad(m) + ":" + zpad(s) + "." + zpad(Math.floor(ms * 100));
+    var cs = Math.round(Math.abs(time) / 10);
+    var h = Math.floor(cs / 360000);
+    cs -= h * 360000;
+    var m = Math.floor(cs / 6000);
+    cs -= m * 6000;
+    var s = Math.floor(cs / 100);
+    cs -= s * 100;
+    var str = (h ? zpad(h) + ":" : "") + zpad(m) + ":" + zpad(s) + "." + zpad(cs);
     return str;
 }

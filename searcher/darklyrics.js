@@ -2,10 +2,11 @@ let titleRaw;
 let title;
 
 export function getConfig(cfg) {
-	cfg.name = 'DarkLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'DarkLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -16,20 +17,24 @@ export function getLyrics(meta, man) {
 		.replace(/&/g, 'and')
 		.replace(/ /g, ''); // DarkLyrics formatting
 
-	titleRaw = meta.title;
-	title = Clean(meta.title);
-	const artist = Clean(meta.artist);
-	const album = Clean(meta.album);
+	titleRaw = meta.title || '';
+	title = Clean(titleRaw);
+	const artist = Clean(meta.artist || '');
+	const album = Clean(meta.album || '');
 	const url = `http://www.darklyrics.com/lyrics/${artist}/${album}.html`;
 	const settings = { url, timeout: 5000 };
 
 	if (artist === '' || title === '') return;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`darklyrics request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
 		let lyricText = findLyrics(body);
 		lyricText = parseLyrics(lyricText);
+		if (lyricText === '') return;
 
 		const lyricMeta = man.createLyric();
 		lyricMeta.title = meta.title;
@@ -41,8 +46,10 @@ export function getLyrics(meta, man) {
 }
 
 function findLyrics(content) {
-	const startOfLyricsRegex = new RegExp(`<h3><a name="\\d+">([^<]*)${titleRaw}([^<]*)</a></h3>`, 'i');
+	const escapedTitle = titleRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const startOfLyricsRegex = new RegExp(`<h3><a name="\\d+">([^<]*)${escapedTitle}([^<]*)</a></h3>`, 'i');
 	const match = content.match(startOfLyricsRegex);
+	if (!match) return '';
 
 	const startOfLyrics = match[0];
 	const endOfLyrics = '<h3>';

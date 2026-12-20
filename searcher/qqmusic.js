@@ -1,18 +1,26 @@
-﻿
+
 /*
  All credits to https://github.com/jsososo/QQMusicApi
                 https://github.com/xmcp/QRCD
 */
 
+let decoder;
+
 export function getConfig(cfg) {
     cfg.name = "QQ音乐";
-    cfg.version = "0.1";
+    cfg.names = {
+        "zh_TW": "QQ音樂",
+        "en_US": "QQ Music",
+        "ja_JP": "QQ Music"
+    };
+    cfg.version = "0.3";
     cfg.author = "ohyeah";
+    cfg.useRawMeta = false;
+    cfg.lyricType = "word-synced";
 }
 
 export function getLyrics(meta, man) {
 
-    evalLib("querystring/querystring.min.js");
 
     // query QRC lyrics
     var url = 'https://c.y.qq.com/lyric/fcgi-bin/fcg_search_pc_lrc.fcg?';
@@ -23,6 +31,7 @@ export function getLyrics(meta, man) {
         RANGE_MIN: 1,
         RANGE_MAX: 20
     };
+    evalLib("querystring/querystring.min.js");
     url += querystring.stringify(data);
 
     var headers = {};
@@ -152,16 +161,23 @@ function queryLyricV3(meta, man, songList)
                 }
 
                 var lyricMeta = man.createLyric();
-                let lyricData = restoreQrc(lyricObj['lyric']);
-                if (lyricData == null) {
+                let lyricText = decodeQrcHex(lyricObj['lyric']);
+                if (lyricText == null) {
                     return;
+                }
+                let lrc = qrcToLrc(lyricText);
+                if (lrc == null) {
+                    return;
+                }
+                let trans = decodeQrcHex(lyricObj['trans']);
+                if (trans != null) {
+                    lrc += "\n" + filterTimedLyrics(trans);
                 }
 
                 lyricMeta.title = song.title;
                 lyricMeta.artist = song.artist;
                 lyricMeta.album = song.album;
-                lyricMeta.fileType = 'qrc';
-                lyricMeta.lyricData = lyricData;
+                lyricMeta.lyricText = lrc;
                 man.addLyric(lyricMeta);
                 ++lyricCount;
 
@@ -347,4 +363,74 @@ function restoreQrc(hexText) {
     }
 
     return arrBuf.buffer;
+}
+
+function decodeQrcHex(hexText) {
+    if (hexText == null || hexText.length % 2 != 0) return null;
+
+    const sig = "[offset:0]\n";
+    var arrBuf = new Uint8Array(hexText.length / 2 + sig.length);
+    for (var i = 0; i < sig.length; ++i) {
+        arrBuf[i] = sig.charCodeAt(i);
+    }
+    for (var i = 0; i < hexText.length; i += 2) {
+        arrBuf[sig.length + i / 2] = parseInt(hexText.slice(i, i + 2), 16);
+    }
+
+    if (!decoder)
+        decoder = importSync("parser_ext.so");
+    let zipData = decoder.decodeQrc(arrBuf.buffer);
+    if (zipData == null) return null;
+    let unzipData = zlib.uncompress(zipData);
+    if (unzipData == null) return null;
+    return arrayBufferToString(unzipData);
+}
+
+function qrcToLrc(xmlText) {
+    if (xmlText != null && typeof xmlText === 'string' && xmlText.indexOf('<?xml') == -1) {
+        return xmlText;
+    }
+
+    var xmlRoot = mxml.loadString(xmlText);
+    if (xmlRoot == null) {
+        xmlText = xmlText.replace(/&/g, '&amp;');
+        xmlRoot = mxml.loadString(xmlText);
+    }
+    if (xmlRoot == null) {
+        console.log("parse qrc xml failed");
+        return null;
+    }
+
+    var lyricElement = xmlRoot.findElement("Lyric_1", mxml.MXML_DESCEND);
+    if (lyricElement == null) return null;
+
+    var lyricType = lyricElement.getAttr("LyricType");
+    if (lyricType == null || parseInt(lyricType) != 1) return null;
+
+    var qrcText = lyricElement.getAttr("LyricContent");
+    if (qrcText == null) return null;
+
+    return qrcText
+        .replace(/^\[(\d+),(\d+)\]/gm, (_, base, __) => `[${formatTime(+base)}]<${formatTime(+base)}>`)
+        .replace(/\((\d+),(\d+)\)/g, (_, start, offset) => `<${formatTime(+start + +offset)}>`);
+}
+
+function filterTimedLyrics(text) {
+    return text.split(/\r?\n/).filter(line => /^\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/.test(line)).join("\n");
+}
+
+function zpad(n) {
+    var s = n.toString();
+    return (s.length < 2) ? "0" + s : s;
+}
+
+function formatTime(time) {
+    var cs = Math.round(Math.abs(time) / 10);
+    var h = Math.floor(cs / 360000);
+    cs -= h * 360000;
+    var m = Math.floor(cs / 6000);
+    cs -= m * 6000;
+    var s = Math.floor(cs / 100);
+    cs -= s * 100;
+    return (h ? zpad(h) + ":" : "") + zpad(m) + ":" + zpad(s) + "." + zpad(cs);
 }

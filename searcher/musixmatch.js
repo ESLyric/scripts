@@ -5,15 +5,14 @@
  */
 
 export function getConfig(cfg) {
-	cfg.name = 'Musixmatch (Synced)';
-	cfg.version = '0.3';
+	cfg.name = 'Musixmatch';
+	cfg.version = '0.5';
 	cfg.author = 'Community';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'line-synced';
 }
 
 export function getLyrics(meta, man) {
-	evalLib('querystring/querystring.min.js');
-
 	const token = queryToken(man);
 	if (token === '') {
 		log('cannot query token!');
@@ -33,10 +32,10 @@ export function getLyrics(meta, man) {
 		t: new Date().getTime()
 	};
 
-	const headers = {};
-	headers.cookie = 'AWSELBCORS=0; AWSELB=0';
+	const headers = getHeaders();
 
 	let url = 'https://apic-appmobile.musixmatch.com/ws/1.1/track.search?';
+	evalLib('querystring/querystring.min.js');
 	url += querystring.stringify(params);
 
 	const settings = {
@@ -47,40 +46,49 @@ export function getLyrics(meta, man) {
 
 	const songList = [];
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err) {
+			log(`search request failed: ${err}`);
+			return;
+		}
 
+		let obj;
 		try {
-			const obj = JSON.parse(body);
-			if (typeof obj.message.header.hint !== "undefined") {
-				if (obj.message.header.hint === "renew") {
-					log("Token expired or invalid and will regenerate on next request.");
-					man.setSvcData("token", '');
-				} else if(obj.message.header.hint === "captcha") log("Captcha required.");
-				else log("Unknown hint: " + obj.message.header.hint);
-				return;
-			}
-			const trackList = obj.message.body.track_list;
-			for (const trackObj of trackList) {
-				const track = trackObj.track;
-				const id = track.commontrack_id | 0;
-				const title = track.track_name;
-				const artist = track.artist_name;
-				const album = track.album_name;
-				const has_lyrics = track.has_lyrics | 0;
-				const has_subtitles = track.has_subtitles | 0;
-
-				if (id === 0) {
-					continue;
-				}
-
-				if (has_lyrics === 0 && has_subtitles === 0) {
-					continue;
-				}
-
-				songList.push({ id, title, artist, album, has_lyrics: has_lyrics !== 0, has_subtitles: has_subtitles !== 0 });
-			}
+			obj = JSON.parse(body);
 		} catch (e) {
 			log(`parse exception: ${e.message}`);
+			return;
+		}
+
+		const header = obj && obj.message && obj.message.header;
+		if (header && handleHint(man, header)) {
+			return;
+		}
+
+		const status = header ? header.status_code : (res ? res.statusCode : 0);
+		if ((status | 0) !== 200) {
+			log(`search request status: ${status}`);
+			return;
+		}
+
+		const trackList = (obj.message.body && obj.message.body.track_list) || [];
+		for (const trackObj of trackList) {
+			const track = trackObj.track;
+			const id = track.commontrack_id | 0;
+			const title = track.track_name;
+			const artist = track.artist_name;
+			const album = track.album_name;
+			const has_lyrics = track.has_lyrics | 0;
+			const has_subtitles = track.has_subtitles | 0;
+
+			if (id === 0) {
+				continue;
+			}
+
+			if (has_lyrics === 0 && has_subtitles === 0) {
+				continue;
+			}
+
+			songList.push({ id, title, artist, album, has_lyrics: has_lyrics !== 0, has_subtitles: has_subtitles !== 0 });
 		}
 	});
 
@@ -93,13 +101,13 @@ export function getLyrics(meta, man) {
 
 		let lyricText = null;
 		if (song.has_subtitles) {
-			lyricText = queryLyric(token, song.id, true);
+			lyricText = queryLyric(man, token, song.id, true);
 		}
 		else if (song.has_lyrics) {
-			lyricText = queryLyric(token, song.id, false);
+			lyricText = queryLyric(man, token, song.id, false);
 		}
 
-		if (lyricText == null) {
+		if (lyricText == null || lyricText.trim() === '') {
 			continue;
 		}
 
@@ -111,7 +119,7 @@ export function getLyrics(meta, man) {
 	}
 }
 
-function queryLyric(token, id, isSync) {
+function queryLyric(man, token, id, isSync) {
 	const kUrl = `https://apic-appmobile.musixmatch.com/ws/1.1/track.${isSync ? 'subtitle' : 'lyrics'}.get?`;
 	const kBodyKey = isSync ? 'subtitle' : 'lyrics';
 	const kLyricKey = isSync ? 'subtitle_body' : 'lyrics_body';
@@ -122,8 +130,7 @@ function queryLyric(token, id, isSync) {
 		usertoken: token
 	};
 
-	const headers = {};
-	headers.cookie = 'AWSELBCORS=0; AWSELB=0';
+	const headers = getHeaders();
 
 	const queryUrl = kUrl + querystring.stringify(params);
 	const settings = {
@@ -135,26 +142,43 @@ function queryLyric(token, id, isSync) {
 	let lyricText = null;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) {
+		if (err) {
+			log(`queryLyric request failed: ${err}`);
 			return;
 		}
 
+		let obj;
 		try {
-			const obj = JSON.parse(body);
-			if (typeof obj.message.header.hint !== "undefined") {
-				if (obj.message.header.hint === "renew") {
-					log("Token expired or invalid and will regenerate on next request.");
-					man.setSvcData("token", '');
-				} else if(obj.message.header.hint === "captcha") log("Captcha required.");
-				else log("Unknown hint: " + obj.message.header.hint);
-				return;
-			}
-			lyricText = obj.message.body[kBodyKey][kLyricKey];
-			if (lyricText == null) {
-				return;
-			}
+			obj = JSON.parse(body);
 		} catch (e) {
 			log(`queryLyric exception: ${e.message}`);
+			return;
+		}
+
+		const header = obj && obj.message && obj.message.header;
+		if (header && handleHint(man, header)) {
+			return;
+		}
+
+		const status = header ? header.status_code : (res ? res.statusCode : 0);
+		const data = obj.message.body && obj.message.body[kBodyKey];
+		if (data && (data.restricted | 0) !== 0) {
+			log(`lyric restricted: ${id}`);
+			return;
+		}
+
+		if ((status | 0) !== 200) {
+			log(`queryLyric status: ${status}`);
+			return;
+		}
+
+		if (!data) {
+			return;
+		}
+
+		lyricText = data[kLyricKey];
+		if (typeof lyricText !== 'string' || lyricText.trim() === '') {
+			lyricText = null;
 		}
 	});
 
@@ -162,7 +186,10 @@ function queryLyric(token, id, isSync) {
 }
 
 function queryToken(man) {
-	let token = man.getSvcData('token');
+	let token = man.getSvcData('token') || '';
+	if (token === 'UpgradeOnlyUpgradeOnlyUpgradeOnlyUpgradeOnly') {
+		token = '';
+	}
 
 	if (token === '') {
 		const kUrl = 'https://apic-appmobile.musixmatch.com/ws/1.1/token.get?';
@@ -172,8 +199,7 @@ function queryToken(man) {
 			t: new Date().getTime()
 		};
 
-		const headers = {};
-		headers.cookie = 'AWSELBCORS=0; AWSELB=0';
+		const headers = getHeaders();
 
 		const queryUrl = kUrl + querystring.stringify(params);
 		const settings = {
@@ -185,27 +211,38 @@ function queryToken(man) {
 		log('query token...');
 
 		request(settings, (err, res, body) => {
-			if (err || res.statusCode !== 200) {
+			if (err) {
+				log(`token request failed: ${err}`);
 				return;
 			}
 
+			let obj;
 			try {
-				const obj = JSON.parse(body);
-				if (typeof obj.message.header.hint !== "undefined") {
-					if (obj.message.header.hint === "captcha") log("Captcha required.");
-					else log("Unknown hint: " + obj.message.header.hint);
-					token = "";
-					return;
-				}
-				token = obj.message.body.user_token || '';
+				obj = JSON.parse(body);
 			} catch (e) {
 				log(`queryToken exception: ${e.message}`);
+				return;
+			}
+
+			const header = obj && obj.message && obj.message.header;
+			if (header && handleHint(man, header)) {
+				token = '';
+				return;
+			}
+
+			const status = header ? header.status_code : (res ? res.statusCode : 0);
+			if ((status | 0) !== 200) {
+				log(`token request status: ${status}`);
+				token = '';
+				return;
+			}
+
+			token = obj.message.body.user_token || '';
+			if (/^0+$/.test(token)) {
+				log('invalid token received');
+				token = '';
 			}
 		});
-
-		if (token === 'UpgradeOnlyUpgradeOnlyUpgradeOnlyUpgradeOnly') {
-			token = '';
-		}
 
 		if (token !== '') {
 			man.setSvcData('token', token);
@@ -214,6 +251,34 @@ function queryToken(man) {
 	}
 
 	return token;
+}
+
+function handleHint(man, header) {
+	if (!header || typeof header.hint === 'undefined') {
+		return false;
+	}
+
+	if (header.hint === 'renew') {
+		log('Token expired or invalid and will regenerate on next request.');
+		man.setSvcData('token', '');
+	} else if (header.hint === 'captcha') {
+		log('Captcha required.');
+		man.setSvcData('token', '');
+	} else {
+		log('Unknown hint: ' + header.hint);
+	}
+
+	return true;
+}
+
+function getHeaders() {
+	return {
+		'X-Cookie': 'x-mxm-token-guid=',
+		'x-mxm-app-version': '10.1.1',
+		'X-User-Agent': 'Musixmatch/2025120901 CFNetwork/3860.300.31 Darwin/25.2.0',
+		'Accept-Language': 'en-US,en;q=0.9',
+		'Accept': 'application/json'
+	};
 }
 
 function log(str) {

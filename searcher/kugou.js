@@ -1,11 +1,18 @@
-﻿/*
+/*
 
 */
 
 export function getConfig(cfg) {
     cfg.name = "酷狗音乐";
-    cfg.version = "0.1";
+    cfg.names = {
+        "zh_TW": "酷狗音樂",
+        "en_US": "Kugou Music",
+        "ja_JP": "Kugou Music"
+    };
+    cfg.version = "0.3";
     cfg.author = "anonymous";
+    cfg.useRawMeta = false;
+    cfg.lyricType = "word-synced";
 }
 
 export function getLyrics(meta, man) {

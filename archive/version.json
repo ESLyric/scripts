@@ -2,7 +2,7 @@
     "sources": [
         {
             "name": "酷狗音乐",
-            "version": "0.1",
+            "version": "0.3",
             "author": "anonymous",
             "uri": "kugou.js",
             "dependency": {
@@ -12,8 +12,8 @@
             }
         },
         {
-            "name": "Musixmatch (Synced)",
-            "version": "0.3",
+            "name": "Musixmatch",
+            "version": "0.5",
             "author": "Community",
             "uri": "musixmatch.js",
             "dependency": {
@@ -25,22 +25,11 @@
         },
         {
             "name": "网易云音乐",
-            "version": "0.3",
+            "version": "0.6",
             "author": "ohyeah",
             "uri": "netease.js",
             "dependency": {
-                "libs": [
-                    "CryptoES",
-                    "querystring"
-                ]
-            }
-        },
-        {
-            "name": "NetEase - English (Synced)",
-            "version": "0.4",
-            "author": "ohyeah & TT",
-            "uri": "netease_en.js",
-            "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "CryptoES",
                     "querystring"
@@ -49,10 +38,11 @@
         },
         {
             "name": "QQ音乐",
-            "version": "0.1",
+            "version": "0.3",
             "author": "ohyeah",
             "uri": "qqmusic.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "parsers": [
                     "QRC Parser"
                 ],
@@ -62,228 +52,222 @@
             }
         },
         {
-            "name": "MiniLyrics (Synced)",
-            "version": "0.5",
+            "name": "MiniLyrics",
+            "version": "0.6",
             "author": "ohyeah & TT",
             "uri": "minilyrics.js",
             "dependency": {
-                "client": "0.5.2.1123",
+                "client": "1.0.8.0",
                 "libs": [
                     "CryptoES"
                 ]
             }
         },
         {
-            "name": "LRCLIB (Mixed)",
-            "version": "0.1",
+            "name": "LRCLIB",
+            "version": "0.2",
             "author": "TT",
-            "uri": "lrclib.js",
-            "dependency": {
-                "libs": [
-                    "himalaya"
-                ]
-            }
+            "uri": "lrclib.js"
         },
         {
-            "name": "Genius (Unsynced)",
-            "version": "0.4",
+            "name": "Genius",
+            "version": "0.5",
             "author": "Community",
             "uri": "genius.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "AZLyrics (Unsynced)",
-            "version": "0.2",
+            "name": "AZLyrics",
+            "version": "0.3",
             "author": "ohyeah & TT",
             "uri": "azlyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "AbsoluteLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "AbsoluteLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "absolutelyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Bandcamp (Unsynced)",
-            "version": "0.1",
+            "name": "Bandcamp",
+            "version": "0.2",
             "author": "TT",
             "uri": "bandcamp.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "ChartLyrics (Unsynced)",
-            "version": "0.1",
-            "author": "TT",
-            "uri": "chartlyrics.js"
-        },
-        {
-            "name": "DarkLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "DarkLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "darklyrics.js"
         },
         {
-            "name": "eLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "eLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "elyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Letras (Unsynced)",
-            "version": "0.2",
+            "name": "Letras",
+            "version": "0.3",
             "author": "TT",
             "uri": "letras.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Lyrical Nonsense - Japanese (Unsynced)",
-            "version": "0.1",
+            "name": "UtaTime",
+            "version": "0.2",
             "author": "TT",
             "uri": "lyricalnonsense.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Lyrical Nonsense - English (Unsynced)",
-            "version": "0.1",
-            "author": "TT",
-            "uri": "lyricalnonsense_en.js",
-            "dependency": {
-                "libs": [
-                    "himalaya"
-                ]
-            }
-        },
-        {
-            "name": "LyricsMania (Unsynced)",
-            "version": "0.1",
+            "name": "LyricsMania",
+            "version": "0.2",
             "author": "TT",
             "uri": "lyricsmania.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "LyricsMode (Unsynced)",
-            "version": "0.1",
+            "name": "LyricsMode",
+            "version": "0.2",
             "author": "TT",
             "uri": "lyricsmode.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "LyricsTranslate (Unsynced)",
-            "version": "0.1",
+            "name": "LyricsTranslate",
+            "version": "0.2",
             "author": "TT",
             "uri": "lyricstranslate.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "OldieLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "OldieLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "oldielyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "PLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "PLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "plyrics.js"
         },
         {
-            "name": "SongLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "SongLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "songlyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "STLyrics (Unsynced)",
-            "version": "0.1",
+            "name": "STLyrics",
+            "version": "0.2",
             "author": "TT",
             "uri": "stlyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Lololyrics (Unsynced)",
-            "version": "0.2",
+            "name": "Lololyrics",
+            "version": "0.3",
             "author": "TT",
             "uri": "lololyrics.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "Metallum (Unsynced)",
-            "version": "0.1",
+            "name": "Metallum",
+            "version": "0.2",
             "author": "TT",
             "uri": "metallum.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
             }
         },
         {
-            "name": "SongMeanings (Unsynced)",
-            "version": "0.1",
+            "name": "SongMeanings",
+            "version": "0.2",
             "author": "TT",
             "uri": "songmeanings.js",
             "dependency": {
+                "client": "1.0.8.0",
                 "libs": [
                     "himalaya"
                 ]
@@ -294,7 +278,7 @@
         {
             "name": "KRC Parser",
             "author": "ohyeah",
-            "version": "0.2",
+            "version": "0.3",
             "uri": "krc.js"
         },
         {

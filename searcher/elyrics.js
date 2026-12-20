@@ -1,12 +1,11 @@
-import { parse } from 'himalaya/src/index.js';
-
 const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'eLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'eLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -73,17 +72,21 @@ export function getLyrics(meta, man) {
 		return words;
 	};
 
-	const artist = Clean(meta.artist).replaceAll('the-', '').trim(); // eLyrics formatting
+	const artist = Clean(meta.artist || '').replaceAll('the-', '').trim(); // eLyrics formatting
 	const artistLetter = !isNaN(artist.charAt(0)) ? '0-9' : artist.charAt(0); // eLyrics formatting
-	const title = Clean(meta.title).replace(/\d+/g, (match) => Num2Word(match)); // eLyrics formatting - title name containing numbers are converted to words
+	const title = Clean(meta.title || '').replace(/\d+/g, (match) => Num2Word(match)); // eLyrics formatting - title name containing numbers are converted to words
 	const url = `https://www.elyrics.net/read/${artistLetter}/${artist}-lyrics/${title}-lyrics.html`;
 	const settings = { url, timeout: 5000 };
 
 	if (artist === '' || title === '') return;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`elyrics request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
+		const { parse } = importSync('himalaya/src/index.js');
 		const jsonElement = parse(body);
 		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
 		if (!htmlElement) return;
@@ -92,6 +95,7 @@ export function getLyrics(meta, man) {
 		if (!bodyElement) return;
 
 		let lyricText = '';
+		lyricContainerElements.length = 0;
 		if (findLyrics(bodyElement)) {
 			for (const element of lyricContainerElements) {
 				lyricText = parseLyrics(element, lyricText);

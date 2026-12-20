@@ -1,12 +1,11 @@
-import { parse } from 'himalaya/src/index.js';
-
 const lyricContainerElements = [];
 
 export function getConfig(cfg) {
-	cfg.name = 'LyricsMode (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'LyricsMode';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -17,17 +16,21 @@ export function getLyrics(meta, man) {
 		.replace(/&/g, 'and')
 		.replace(/ /g, '_'); // LyricsMode formatting
 
-	const artist = Clean(meta.artist).replaceAll('the_', '').trim(); // LyricsMode formatting
+	const artist = Clean(meta.artist || '').replaceAll('the_', '').trim(); // LyricsMode formatting
 	const artistLetter = !isNaN(artist.charAt(0)) ? '0-9' : artist.charAt(0); // LyricsMode formatting
-	const title = Clean(meta.title);
+	const title = Clean(meta.title || '');
 	const url = `https://www.lyricsmode.com/lyrics/${artistLetter}/${artist}/${title}.html`;
 	const settings = { url, timeout: 5000 };
 
 	if (artist === '' || title === '') return;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`lyricsmode request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
+		const { parse } = importSync('himalaya/src/index.js');
 		const jsonElement = parse(body);
 		const htmlElement = jsonElement.find(element => element.type === 'element' && element.tagName === 'html');
 		if (!htmlElement) return;
@@ -36,6 +39,7 @@ export function getLyrics(meta, man) {
 		if (!bodyElement) return;
 
 		let lyricText = '';
+		lyricContainerElements.length = 0;
 		if (findLyrics(bodyElement)) {
 			for (const element of lyricContainerElements) {
 				lyricText = parseLyrics(element, lyricText);

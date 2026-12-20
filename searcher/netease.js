@@ -1,4 +1,4 @@
-﻿/*
+/*
 
 all credits to：
 https://github.com/Binaryify/NeteaseCloudMusicApi
@@ -6,60 +6,108 @@ https://github.com/entronad/crypto-es
 
 */
 
-import crypto from 'crypto-es/lib/index.js';
+let crypto;
+let querystringLoaded = false;
 
-evalLib('querystring/querystring.min.js');
+// weapi encrypts the payload with an aes key whose rsa blob is sent along; the
+// key pair is fixed so both can be hardcoded (script engines have no bigint)
+const kWeapiIv = "0102030405060708";
+const kWeapiPresetKey = "0CoJUm6Qyw8W8jud";
+const kWeapiSecKey = "0123456789abcdef";
+const kWeapiEncSecKey = "35701388baf89fed412e11269b9c76625d095ecaf17f03fa018abe19ea2d38b949debf242ee39a71ca1f6cda71b1b86a45aa909ee27f7e78e267d34e732f0de948206c3340a788d0003372183e2f753c1f78b66ac23d134ac1fc9b993156520ea826b8aa89a962d4491b4b8d7e08738e1da9b07aa39bf4a7ef0b1c210728cd52";
+const kEapiKey = "e82ckenh8dichen8";
 
-const iv = crypto.enc.Latin1.parse('0102030405060708');
-const linuxapiKey = crypto.enc.Latin1.parse('rFgB&h#%2?^eDg:Q');
-const anonymousToken = "bf8bfeabb1aa84f9c8c3906c04a04fb864322804c83f5d607e91a04eae463c9436bd1a17ec353cf780b396507a3f7464e8a60f4bbc019437993166e004087dd32d1490298caf655c2353e58daa0bc13cc7d5c198250968580b12c1b8817e3f5c807e650dd04abd3fb8130b7ae43fcc5b";
+const kUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
-const aesEncrypt = (buffer, mode, key, iv) => {
-    const cipher = crypto.AES.encrypt(buffer, key, { mode: mode, iv: iv })
-    return cipher.ciphertext;
-}
+const aesCbcBase64 = (text, key) => {
+    if (!crypto)
+        crypto = importSync('crypto-es/lib/index.js').default;
+    const encrypted = crypto.AES.encrypt(text, crypto.enc.Utf8.parse(key), {
+        iv: crypto.enc.Utf8.parse(kWeapiIv),
+        mode: crypto.mode.CBC,
+        padding: crypto.pad.Pkcs7
+    });
+    return encrypted.toString();
+};
 
-const linuxapi = (object) => {
+const aesEcbHex = (text, key) => {
+    if (!crypto)
+        crypto = importSync('crypto-es/lib/index.js').default;
+    const encrypted = crypto.AES.encrypt(text, crypto.enc.Latin1.parse(key), {
+        mode: crypto.mode.ECB,
+        padding: crypto.pad.Pkcs7
+    });
+    return encrypted.ciphertext.toString(crypto.enc.Hex).toUpperCase();
+};
+
+const weapiBody = (object) => {
+    const once = aesCbcBase64(JSON.stringify(object), kWeapiPresetKey);
+    return "params=" + encodeURIComponent(aesCbcBase64(once, kWeapiSecKey)) + "&encSecKey=" + kWeapiEncSecKey;
+};
+
+// eapi wraps the payload with the request path and its digest
+const eapiBody = (apiPath, object) => {
+    if (!crypto)
+        crypto = importSync('crypto-es/lib/index.js').default;
     const text = JSON.stringify(object);
-    return {
-        eparams: aesEncrypt(crypto.enc.Utf8.parse(text), crypto.mode.ECB, linuxapiKey, iv).toString(crypto.enc.Hex).toUpperCase()
-    }
-}
+    const digest = crypto.MD5("nobody" + apiPath + "use" + text + "md5forencrypt").toString();
+    const data = apiPath + "-36cd479b6b5-" + text + "-36cd479b6b5-" + digest;
+    return "params=" + encodeURIComponent(aesEcbHex(crypto.enc.Utf8.parse(data), kEapiKey));
+};
 
-const doRequest = (method, url, data, options) => {
-    return new Promise((resolve, reject) => {
-        let headers = {};
-        if (method.toUpperCase() === 'POST')
-            headers['Content-Type'] = 'application/x-www-form-urlencoded';
-        if (url.includes('music.163.com'))
-            headers['Referer'] = 'https://music.163.com';
-        if (options.crypto === 'linuxapi') {
-            data = linuxapi({
-                method: method,
-                url: url.replace(/\w*api/, 'api'),
-                params: data
-            });
-            headers['User-Agent'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36';
-            headers['Cookie'] = `MUSIC_A=${anonymousToken}`;
-            url = 'https://music.163.com/api/linux/forward';
-        } else {
-            reject();
-            return;
+const post = (url, body, headers, onSuccess, onFailure) => {
+    const settings = {
+        method: 'POST',
+        url: url,
+        headers: headers,
+        body: body
+    };
+    request(settings, (err, res, body) => {
+        if (err || !res)
+            return onFailure(err ? (err.message || err) : 'no response');
+        if (res.statusCode !== 200)
+            return onFailure('http ' + res.statusCode);
+        let code = -1;
+        try {
+            const obj = JSON.parse(body);
+            code = obj && typeof (obj['code']) !== 'undefined' ? obj['code'] : -1;
+        } catch (e) {
+            return onFailure('bad json');
         }
-        const settings = {
-            method: method,
-            url: url,
-            headers: headers,
-            body: querystring.stringify(data)
-        };
-        request(settings, (err, res, body) => {
-            if (!err && res.statusCode === 200)
-                resolve(body);
-            else
-                reject(err, res);
-        });
-    }).catch(error => console.log(error.message));
-}
+        if (code !== 200)
+            return onFailure('api code ' + code);
+        onSuccess(body);
+    });
+};
+
+const weapiHeaders = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    'User-Agent': kUserAgent,
+    'Referer': 'https://music.163.com'
+};
+
+const eapiHeaders = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    'User-Agent': kUserAgent,
+    'Origin': 'https://music.163.com',
+    'Referer': 'https://music.163.com'
+};
+
+const weapiRequest = (apiName, data, onSuccess, onFailure) =>
+    post('https://music.163.com/weapi/' + apiName, weapiBody(data), weapiHeaders, onSuccess, onFailure);
+
+const plainRequest = (apiName, data, onSuccess, onFailure) => {
+    if (!querystringLoaded) {
+        evalLib('querystring/querystring.min.js');
+        querystringLoaded = true;
+    }
+    post('https://music.163.com/api/' + apiName, querystring.stringify(data), weapiHeaders, onSuccess, onFailure);
+};
+
+// interface3 is the only host that serves eapi without a client identity;
+// apiPath keeps its /api prefix because the digest covers it
+const eapiRequest = (apiPath, data, onSuccess, onFailure) =>
+    post('https://interface3.music.163.com/eapi' + apiPath.replace(/^\/api/, ''), eapiBody(apiPath, data), eapiHeaders, onSuccess, onFailure);
 
 const procKeywords = (str) => {
     var s = str;
@@ -74,8 +122,14 @@ const procKeywords = (str) => {
 
 export function getConfig(config) {
     config.name = "网易云音乐";
-    config.version = "0.3";
+    config.names = {
+        "zh_TW": "網易雲音樂",
+        "en_US": "NetEase Cloud Music",
+        "ja_JP": "NetEase Cloud Music"
+    };
+    config.version = "0.4";
     config.author = "ohyeah";
+    config.lyricType = "word-synced";
 }
 
 export function getLyrics(meta, man) {
@@ -88,28 +142,54 @@ export function getLyrics(meta, man) {
         offset: 0
     }
 
-    doRequest('POST',
-        'https://music.163.com/weapi/search/get',
-        data,
-        { crypto: 'linuxapi' }
-    ).then((body) => {
-        let candicates = [];
-        candicates = parseSearchResults(body);
-        for (const item of candicates) {
-            const queryData = {
-                id: item.id
-            };
-            doRequest('POST',
-                'https://music.163.com/weapi/song/lyric?lv=-1&kv=-1&tv=-1',
-                queryData,
-                { crypto: 'linuxapi' }
-            ).then((body) => {
-                parseLyricResponse(item, man, body);
-            });
-        }
+    weapiRequest('search/get', data, (body) => {
+        for (const item of parseSearchResults(body))
+            fetchLyric(item, man);
+    }, () => {
+        plainRequest('search/get', data, (body) => {
+            for (const item of parseSearchResults(body))
+                fetchLyric(item, man);
+        });
     });
-    // loop to 'wait' callback(promise)
-    messageLoop(0);
+}
+
+function fetchLyric(item, man) {
+    // only eapi serves yrc (per-word timing); the others fall back to lrc
+    const eapiData = {
+        id: item.id,
+        cp: false,
+        tv: -1,
+        lv: -1,
+        rv: -1,
+        kv: -1,
+        yv: -1,
+        ytv: -1,
+        yrv: -1
+    };
+    eapiRequest('/api/song/lyric/v1', eapiData, (body) => {
+        if (!parseLyricResponse(item, man, body))
+            fallbackLyric(item, man, 'eapi returned no lyric');
+    }, (error) => fallbackLyric(item, man, 'eapi/song/lyric/v1 failed: ' + error));
+}
+
+function fallbackLyric(item, man, reason) {
+    console.log("[netease] " + reason + ", retry weapi");
+    const data = { id: item.id, lv: -1, tv: -1, rv: -1, yv: -1 };
+    weapiRequest('song/lyric', data, (body) => {
+        if (!parseLyricResponse(item, man, body))
+            plainFallbackLyric(item, man, 'weapi returned no lyric');
+    }, () => plainFallbackLyric(item, man, 'weapi/song/lyric failed'));
+}
+
+function plainFallbackLyric(item, man, reason) {
+    console.log("[netease] " + reason + ", retry plain api");
+    const data = { id: item.id, lv: -1, tv: -1, rv: -1, yv: -1 };
+    plainRequest('song/lyric', data, (body) => {
+        if (!parseLyricResponse(item, man, body))
+            console.log("[netease] no lyric for " + item.title);
+    }, (error) => {
+        console.log("[netease] song/lyric failed: " + error);
+    });
 }
 
 function parseSearchResults(body) {
@@ -123,17 +203,13 @@ function parseSearchResults(body) {
                 continue;
             let id = song['id'];
             let title = song['name'];
-            let artist = '';
-            let artists = song['artists'] || [];
-            for (const item of artists) {
-                if ('name' in item) {
-                    artist = item['name'];
-                    break;
-                }
-            }
+            let names = [];
+            for (const item of (song['artists'] || []))
+                if ('name' in item)
+                    names.push(item['name']);
             let album = song['album'] || {};
             album = album['name'] || '';
-            candicates.push({ id: id, title: title, artist: artist, album: album });
+            candicates.push({ id: id, title: title, artist: names.join(' / '), album: album });
         }
     } catch (e) { }
     return candicates;
@@ -141,70 +217,202 @@ function parseSearchResults(body) {
 
 function parseLyricResponse(item, man, body) {
     try {
-        let lyricObj = JSON.parse(body);
-        let lyricText = '';
-        if (lyricObj['lrc']) {
-            lyricText = lyricObj['lrc']['lyric'] || '';
-            let version = lyricObj['lrc']['version'] || 0;
-            if (version == 1) return;
+        const lyricObj = JSON.parse(body);
+        const lrcObj = lyricObj['lrc'] || {};
+        const textOf = (obj) => (obj && obj['lyric']) || '';
+        let added = 0;
+        // per-word lines pair with ytlrc, plain lines with tlyric; never mix them
+        const yrcText = textOf(lyricObj['yrc']);
+        if (yrcText) {
+            const words = parseYrc(yrcText);
+            if (words.length && addLyric(item, man, words, parseExtraText(textOf(lyricObj['ytlrc']))))
+                ++added;
         }
-        if (lyricObj['tlyric']) {
-            lyricText += lyricObj['tlyric']['lyric'] || '';
+        // lrc version 1 means the song has no lyric at all
+        const lrcText = textOf(lrcObj);
+        if (lrcText && (lrcObj['version'] || 0) != 1) {
+            const lines = parseLrc(lrcText);
+            const extra = parseExtraText(textOf(lyricObj['tlyric']));
+            if (lines.length && addLyric(item, man, lines, extra))
+                ++added;
         }
-
-        let meta = man.createLyric();
-        meta.title = item.title;
-        meta.artist = item.artist;
-        meta.album = item.album;
-        meta.lyricText = lyricText;
-        man.addLyric(meta);
-        /*
-        lyricText = '';
-        if (lyricObj['klyric']) {
-            lyricText = lyricObj['klyric']['lyric'] || '';
-        }
-
-        if (lyricText != '') {
-            meta.title += ' (Enhanced LRC)';
-            meta.lyricText = parseKLyric(lyricText);
-            console.log(meta.lyricText);
-            man.addLyric(meta);
-        }
-        */
-    } catch (e) { console.log(e); }
+        return added > 0;
+    } catch (e) {
+        console.log("[netease] parse failed: " + (e && e.message ? e.message : e));
+        return false;
+    }
 }
 
-function parseKLyric(lyricText)
-{
-    let enhancedlyricText = "";
-    let matches;
-    let metaRegex = /^\[(\S+):(\S+)\]$/;
-    let timestampsRegex = /^\[(\d+),(\d+)\]/;
-    let timestamps2Regex = /\((\d+),(\d+)\)([^\(]*)/g;
-    let lines = lyricText.split(/[\r\n]/);
+const parseExtraText = (text) => (text ? parseLrc(text).filter((line) => !line.meta) : []);
+
+function addLyric(item, man, lines, extra) {
+    lines = relocateMetadata(lines);
+    let meta = man.createLyric();
+    meta.title = item.title;
+    meta.artist = item.artist;
+    meta.album = item.album;
+    meta.lyricText = attachExtraLines(lines, extra).join("\r\n");
+    man.addLyric(meta);
+    return true;
+}
+
+// credits come with near-identical timestamps, so space them a second apart;
+// whatever does not fit before the first lyric is dropped instead of flashing
+function relocateMetadata(lines) {
+    const firstLyric = lines.find((line) => !line.meta);
+    const limit = firstLyric ? firstLyric.time - 300 : Infinity;
+    const result = [];
+    let prev = -1000;
     for (const line of lines) {
-        console.log(line);
-        if (matches = metaRegex.exec(line)) { // meta info
-            enhancedlyricText += matches[0] + "\r\n";
-        } else if (matches = timestampsRegex.exec(line)) {
-            let lyricLine = "";
-            let startTime = parseInt(matches[1]);
-            let duration = parseInt(matches[2]);
-            lyricLine = "[" + formatTime(startTime) + "]";
-            // parse sub-timestamps
-            let subMatches;
-            let subStartTime = startTime;
-            while (subMatches = timestamps2Regex.exec(line)) {
-                let subDuration = parseInt(subMatches[2]);
-                let subWord = subMatches[3];
-                lyricLine += "<" + formatTime(subStartTime) + ">" + subWord;
-                subStartTime += subDuration;
-            }
-            lyricLine += "<" + formatTime(startTime + duration) + ">";
-            enhancedlyricText += lyricLine + "\r\n";
+        if (!line.meta) {
+            result.push(line);
+            continue;
         }
+        const time = Math.max(line.time, prev + 1000);
+        if (time > limit)
+            continue;
+        line.time = time;
+        result.push(line);
+        prev = time;
     }
-    return enhancedlyricText;
+    return result;
+}
+
+// netease yrc: [lineStart,lineDuration](wordStart,wordDuration,0)word...
+// the same field also carries json header lines, parsed as credits
+function parseYrc(text) {
+    const lines = [];
+    const headRegex = /^\[(\d+),(\d+)\]/;
+    const wordRegex = /\((\d+),(\d+),\d+\)/g;
+    for (const raw of text.split(/[\r\n]+/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (line.charAt(0) == '{') {
+            const credit = parseCredit(line);
+            if (credit)
+                lines.push(credit);
+            continue;
+        }
+        const head = headRegex.exec(line);
+        if (!head) continue;
+        const start = parseInt(head[1]);
+        const duration = parseInt(head[2]);
+        const body = line.slice(head[0].length);
+        const words = [];
+        let pos = 0;
+        let match;
+        wordRegex.lastIndex = 0;
+        while ((match = wordRegex.exec(body)) !== null) {
+            // text after the previous marker belongs to the previous word
+            if (words.length)
+                words[words.length - 1].text = body.slice(pos, match.index);
+            words.push({ time: parseInt(match[1]), text: "" });
+            pos = wordRegex.lastIndex;
+        }
+        if (!words.length) {
+            if (body.trim())
+                lines.push({ time: start, text: body.trim() });
+            continue;
+        }
+        words[words.length - 1].text = body.slice(pos);
+        let enhanced = "";
+        for (const word of words)
+            enhanced += "<" + formatTime(word.time) + ">" + word.text;
+        enhanced += "<" + formatTime(start + duration) + ">";
+        lines.push({ time: start, text: enhanced });
+    }
+    return lines;
+}
+
+function parseLrc(text) {
+    const lines = [];
+    const tagRegex = /^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/;
+    for (const raw of text.split(/[\r\n]+/)) {
+        let rest = raw.trim();
+        if (!rest) continue;
+        // credits are sent as one json object per line
+        if (rest.charAt(0) == '{') {
+            const credit = parseCredit(rest);
+            if (credit) {
+                lines.push(credit);
+                continue;
+            }
+        }
+        const stamps = [];
+        let match;
+        while ((match = tagRegex.exec(rest)) !== null) {
+            stamps.push(toMs(match[1], match[2], match[3]));
+            rest = rest.slice(match[0].length);
+        }
+        if (!stamps.length) continue;
+        let content = rest.trim();
+        // unknown braces block, drop it instead of showing it
+        if (/^\{.*\}/.test(content))
+            content = content.replace(/^\{.*\}\s*/, '').trim();
+        if (!content) continue;
+        for (const time of stamps)
+            lines.push({ time: time, text: content });
+    }
+    return lines;
+}
+
+// {"t":0,"c":[{"tx":"作词: "},{"tx":"周杰伦","li":"..jpg","or":"orpheus://.."}]}
+function parseCredit(line) {
+    try {
+        const obj = JSON.parse(line);
+        if (!obj || typeof (obj['t']) === 'undefined' || !Array.isArray(obj['c']))
+            return null;
+        let text = "";
+        for (const cell of obj['c'])
+            if (cell && cell['tx'])
+                text += cell['tx'];
+        text = text.trim();
+        if (!text) return null;
+        return { time: obj['t'], text: text, meta: true };
+    } catch (e) {
+        return null;
+    }
+}
+
+// translation is emitted as a second line sharing the timestamp of its lyric line
+function attachExtraLines(lines, extra) {
+    const result = [];
+    if (!extra.length) {
+        for (const line of lines)
+            result.push("[" + formatTime(line.time) + "]" + line.text);
+        return result;
+    }
+    const used = [];
+    for (const line of lines) {
+        result.push("[" + formatTime(line.time) + "]" + line.text);
+        // credits have no translation of their own
+        if (line.meta) continue;
+        let best = -1;
+        let bestDelta = 150;
+        for (let i = 0; i < extra.length; ++i) {
+            if (used[i]) continue;
+            const delta = Math.abs(extra[i].time - line.time);
+            if (delta <= bestDelta) {
+                best = i;
+                bestDelta = delta;
+            }
+        }
+        if (best < 0) continue;
+        used[best] = true;
+        if (extra[best].text == line.text) continue;
+        result.push("[" + formatTime(line.time) + "]" + extra[best].text);
+    }
+    return result;
+}
+
+function toMs(min, sec, frac) {
+    let time = (parseInt(min) * 60 + parseInt(sec)) * 1000;
+    if (frac) {
+        if (frac.length == 1) time += parseInt(frac) * 100;
+        else if (frac.length == 2) time += parseInt(frac) * 10;
+        else time += parseInt(frac);
+    }
+    return time;
 }
 
 function zpad(n) {
@@ -213,13 +421,12 @@ function zpad(n) {
 }
 
 function formatTime(time) {
-    var t = Math.abs(time / 1000);
-    var h = Math.floor(t / 3600);
-    t -= h * 3600;
-    var m = Math.floor(t / 60);
-    t -= m * 60;
-    var s = Math.floor(t);
-    var ms = t - s;
-    var str = (h ? zpad(h) + ":" : "") + zpad(m) + ":" + zpad(s) + "." + zpad(Math.floor(ms * 100));
-    return str;
+    var total = Math.round(Math.abs(time) / 10);
+    var cs = total % 100;
+    var totalSeconds = (total - cs) / 100;
+    var s = totalSeconds % 60;
+    var totalMinutes = (totalSeconds - s) / 60;
+    var m = totalMinutes % 60;
+    var h = (totalMinutes - m) / 60;
+    return (h ? zpad(h) + ":" : "") + zpad(m) + ":" + zpad(s) + "." + zpad(cs);
 }

@@ -4,13 +4,12 @@
  * refactoring by TT - https://github.com/TT-ReBORN
  */
 
-import crypto from 'crypto-es/lib/index.js';
-
 export function getConfig(cfg) {
-	cfg.name = 'MiniLyrics (Synced)';
-	cfg.version = '0.5';
+	cfg.name = 'MiniLyrics';
+	cfg.version = '0.6';
 	cfg.author = 'ohyeah & TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'line-synced';
 }
 
 export function getLyrics(meta, man) {
@@ -82,6 +81,7 @@ export function getLyrics(meta, man) {
 }
 
 function encryptBuffer(data) {
+	const crypto = importSync('crypto-es/lib/index.js').default;
 	const appendArray = new Uint8Array(stringToArrayBuffer('Mlv1clt4.0'));
 	const queryTypedBytes = new Uint8Array(data);
 	const queryBytes = new Int8Array(data);

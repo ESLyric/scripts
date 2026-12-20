@@ -1,9 +1,10 @@
 
 export function getConfig(cfg) {
-	cfg.name = 'PLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'PLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -16,15 +17,18 @@ export function getLyrics(meta, man) {
 		.replace(/the_/g, '') // PLyrics formatting - capture
 		.replace(/_/g, ''); // PLyrics formatting - clean up
 
-	const artist = Clean(meta.artist);
-	const title = Clean(meta.title);
+	const artist = Clean(meta.artist || '');
+	const title = Clean(meta.title || '');
 	const url = `http://www.plyrics.com/lyrics/${artist}/${title}.html`;
 	const settings = { url,	timeout: 5000 };
 
 	if (artist === '' || title === '') return;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`plyrics request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
 		let lyricText = findLyrics(body);
 		lyricText = parseLyrics(lyricText);

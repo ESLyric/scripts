@@ -1,9 +1,10 @@
 
 export function getConfig(cfg) {
-	cfg.name = 'ChartLyrics (Unsynced)';
-	cfg.version = '0.1';
+	cfg.name = 'ChartLyrics';
+	cfg.version = '0.2';
 	cfg.author = 'TT';
 	cfg.useRawMeta = false;
+	cfg.lyricType = 'unsynced';
 }
 
 export function getLyrics(meta, man) {
@@ -14,15 +15,18 @@ export function getLyrics(meta, man) {
 		.replace(/&/g, 'and')
 		.replace(/ /g, '-'); // ChartLyrics formatting
 
-	const artist = Clean(meta.artist);
-	const title = Clean(meta.title);
+	const artist = Clean(meta.artist || '');
+	const title = Clean(meta.title || '');
 	const url = `http://api.chartlyrics.com/apiv1.asmx/SearchLyricDirect?artist=${artist}&song=${title}`;
 	const settings = { url, timeout: 5000 };
 
 	if (artist === '' || title === '') return;
 
 	request(settings, (err, res, body) => {
-		if (err || res.statusCode !== 200) return;
+		if (err || res.statusCode !== 200) {
+			console.log(`chartlyrics request failed: ${err ? err.message : res.statusCode}`);
+			return;
+		}
 
 		let lyricText = findLyrics(body);
 		lyricText = parseLyrics(lyricText);
